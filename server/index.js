@@ -38,6 +38,19 @@ app.use('/api/audit', verifyToken, auditRoutes);
 app.use('/api/work-queue', verifyToken, workQueueRoutes);
 app.use('/api/followups', verifyToken, followupRoutes);
 
+// Claude connector — protected by the secret in the URL (MCP_SECRET), read-only.
+// Must stay above the app.get('*') catch-all below.
+// Loaded on first use, so a problem in the connector can never stop the CRM from starting.
+app.all('/mcp/:key', async (req, res) => {
+  try {
+    const { mcpHandler } = await import('./routes/mcp.js');
+    await mcpHandler(req, res);
+  } catch (e) {
+    console.error('Claude connector unavailable:', e.message);
+    if (!res.headersSent) res.status(503).json({ error: 'Connector unavailable' });
+  }
+});
+
 // Health check — also tests DB + audit insert
 app.get('/api/health', async (_req, res) => {
   const status = { ok: true, db: false, audit: false, env: { DB_HOST: process.env.DB_HOST, DB_NAME: process.env.DB_NAME, DB_USER: process.env.DB_USER } };
