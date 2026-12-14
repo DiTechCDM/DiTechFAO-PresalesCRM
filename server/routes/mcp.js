@@ -11,6 +11,9 @@
 //     lock functions; users / audit_log / admin_settings / system
 //     schemas are blocked; max 500 rows; 15 s timeout.
 //   • Every query is written to audit_log as 'mcp.query'.
+//   • Edit actions (add/update one record, no deletes) live in
+//     mcpEdits.js. Set MCP_READ_ONLY=1 to switch them all off.
+//     run_query itself always stays read-only.
 //  Optional: set MCP_DB_USER / MCP_DB_PASSWORD to a MySQL user that
 //  only has SELECT rights, for a second layer of protection.
 // ════════════════════════════════════════════════════════════════
@@ -20,6 +23,19 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { z } from 'zod';
 import mainPool, { nowIST } from '../db.js';
+import { registerEditTools, EDIT_GUIDE } from './mcpEdits.js';
+import { registerSheetCheck } from './mcpSheet.js';
+
+// Sent to Claude when it connects: how to behave with this CRM.
+const SERVER_INSTRUCTIONS = `DiTech FAO presales CRM. Call describe_crm before writing queries.
+Rules for changing data:
+1. Never change the CRM straight from an uploaded sheet, CSV, list or pasted table. First run check_sheet on its rows, then show the user what is new, what already exists, what differs and what is wrong.
+2. If data is missing, invalid or does not match the CRM (unknown rep, wrong stage, bad date, likely duplicate, conflicting details), do not guess or fix it silently. Explain each case and ask the user to send corrected data in the CRM format, or to tell you exactly what to do.
+3. Before every change, say exactly what will change (firm, field, old → new) and wait for a clear yes. Change one record per action.
+4. Nothing can be deleted through this connector; for deletes or bulk changes, point the user to the CRM itself.`;
+
+// Edit actions are on unless MCP_READ_ONLY=1 (or true/yes) is set.
+const EDITS_ON = !/^(1|true|yes)$/i.test(process.env.MCP_READ_ONLY || '');
 
 const MAX_ROWS = 500;
 const TIMEOUT_MS = 15000;
@@ -164,7 +180,7 @@ async function liveColumns() {
 }
 
 function buildServer() {
-  const server = new McpServer({ name: 'ditech-fao-crm', version: '1.0.0' });
+  const server = new McpServer({ name: 'ditech-fao-crm', version: '1.1.0' }, { instructions: SERVER_INSTRUCTIONS });
 
   server.registerTool('describe_crm', {
     title: 'Describe the CRM database',
@@ -174,7 +190,8 @@ function buildServer() {
   }, async () => {
     let cols = '';
     try { cols = await liveColumns(); } catch (e) { cols = `(could not read live columns: ${e.message})`; }
-    return { content: [{ type: 'text', text: `${GUIDE}\n\nLIVE COLUMNS\n${cols}` }] };
+    const editing = EDITS_ON ? EDIT_GUIDE : '\n\nEDITING is switched off on this server (read-only).';
+    return { content: [{ type: 'text', text: `${GUIDE}\n${editing}\n\nLIVE COLUMNS\n${cols}` }] };
   });
 
   server.registerTool('run_query', {
@@ -202,6 +219,8 @@ function buildServer() {
     }
   });
 
+  registerSheetCheck(server); // read-only, always available
+  if (EDITS_ON) registerEditTools(server);
   return server;
 }
 

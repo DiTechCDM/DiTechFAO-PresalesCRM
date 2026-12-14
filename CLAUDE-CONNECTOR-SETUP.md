@@ -1,6 +1,6 @@
 # Connect the CRM to Claude (claude.ai)
 
-Once this is set up, you can ask Claude questions about the CRM in plain English. Claude reads the live database and answers. It **can only read**: it cannot add, change or delete anything.
+Once this is set up, you can ask Claude questions about the CRM in plain English. Claude reads the live database and answers. It can also make **single, checked edits**, such as adding a firm, changing a stage or logging a call (see "Editing" below). It can never delete anything.
 
 Example questions:
 - "How many meetings did each rep book this month vs their target?"
@@ -65,9 +65,47 @@ Every query Claude runs is recorded in `audit_log` with action `mcp.query`, so y
 
 ---
 
+## Editing
+
+Claude can make these changes, one record at a time:
+
+| Action | What it does |
+|---|---|
+| `add_firm` | Adds a firm, optionally with its main contact. Refuses if a firm with the same name already exists, unless you confirm it's a different firm. |
+| `update_firm` | Changes a firm's stage, win amount, follow-up or last-contact date, assigned rep, ★ good-lead flag, details or notes. "Add a note" keeps the old notes and adds a dated line. |
+| `add_contact` | Adds a person to a firm, optionally as the main contact. |
+| `log_activity` | Logs a call, follow-up, LinkedIn message, email or meeting, the same way Call Tracker does. It also updates the firm's last contact, and its follow-up date and stage if given. |
+| `add_reminder` | Creates a follow-up, meeting, task, LinkedIn or proposal reminder for a rep. |
+| `complete_reminder` | Marks a reminder done, or re-opens it. |
+
+### Uploading a sheet or list
+
+When someone gives Claude a sheet, CSV or pasted list, Claude **does not change the CRM straight away**. It first runs `check_sheet`, which only reads, and reports for every row:
+- **New:** the firm isn't in the CRM yet.
+- **Already in CRM (same):** nothing to do.
+- **Already in CRM (different):** shows each difference, for example "city: sheet Leeds, CRM Gotham City".
+- **Likely match:** the name is spelled differently from an existing firm, for example "Smith & Co" vs "Smith and Co Ltd".
+- **Problems to fix:** missing firm name, an invalid stage, a rep who isn't in the CRM, dates not in YYYY-MM-DD format, a bad email, the same firm twice in the sheet, and so on.
+
+Claude then explains the problems and asks for **corrected data** in the CRM's Upload template format, or for exactly what to do. Nothing changes until someone confirms which rows and which changes to apply.
+
+For large imports (more than about 25 new firms), use **Firms DB → Upload** in the CRM. Be aware that Upload **overwrites** existing firms that have the same name.
+
+How it stays safe:
+- **Confirm first:** Claude is told to describe the exact change and get your OK before making it. claude.ai also asks for permission the first time each action is used.
+- **Checks:** stages, outcomes, rep names and dates are checked. If anything is wrong, **nothing is saved**.
+- **No deletes or bulk changes:** these aren't possible through Claude. Use the CRM itself for those.
+- **Audit trail:** every change is saved in `audit_log` as user **"Claude connector"**, with the old and new values, so any change can be checked or undone by hand.
+- Changes show in the CRM after a page refresh.
+- **Turn editing off** at any time: add the environment variable `MCP_READ_ONLY=1` in Hostinger and restart. Questions and reports keep working.
+
+> Everyone with the connector URL can make edits. Share it only with people who should be able to change CRM data.
+
+---
+
 ## Safety built in
 
-- **Read-only:** every query runs in a MySQL read-only transaction and is rolled back, so the database refuses any write.
+- **`run_query` is read-only:** every query runs in a MySQL read-only transaction and is rolled back, so the database refuses any write. Edits only happen through the actions above.
 - **Single queries only:** only one `SELECT` per call; no comments, file or lock functions, or system tables.
 - **Private tables blocked:** `users` (logins and passwords), `audit_log` and `admin_settings` can't be read.
 - **Limits:** at most 500 rows per query, with a 15-second timeout.
