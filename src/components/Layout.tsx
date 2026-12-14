@@ -25,13 +25,14 @@ export default function Layout({ children, currentPanel, setPanel }: any) {
     { id: 'team',      label: 'Team KPIs',        ico: '📊' },
     { id: 'funnel',    label: 'Funnel & Revenue', ico: '📈' },
     { id: 'reminders', label: 'Reminders',        ico: '🔔' },
+    { id: 'reports',   label: 'Reports',          ico: '🗂',  reports: true },
     { id: 'admin',     label: 'Admin',            ico: '⚙',  adminOnly: true },
-  ];
+  ].filter(p => !(p as any).reports || isAdmin || (currentUser?.perms as any)?.viewReports !== false);
 
   const groups = [
     { label: 'Database',  items: ['firms'] },
     { label: 'Activity',  items: ['calls','allcalls2','workqueue','team'] },
-    { label: 'Analytics', items: ['funnel'] },
+    { label: 'Analytics', items: ['funnel','reports'] },
     { label: 'Workspace', items: ['reminders'] },
     { label: 'System',    items: ['admin'] },
   ];

@@ -78,6 +78,15 @@ export const followups = {
     request(`/followups/firms/${firmId}/good-lead`, { method: 'PUT', body: JSON.stringify({ value }) }),
 };
 
+/* ── Reports tab (/reports) ── */
+export const reports = {
+  get:    (p: { from: string; to: string; rep?: string }) =>
+    request<any>(`/reports?report=all&from=${p.from}&to=${p.to}&rep=${encodeURIComponent(p.rep || '')}`),
+  reps:   () => request<any[]>('/reports?report=reps'),
+  action: (body: Record<string, unknown>) =>
+    request<any>('/reports/actions', { method: 'POST', body: JSON.stringify(body) }),
+};
+
 /* ── Admin ── */
 export const admin = {
   getAll:       ()                                    => request<any>('/admin'),

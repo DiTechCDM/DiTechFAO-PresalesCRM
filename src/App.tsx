@@ -11,23 +11,31 @@ import FunnelRevenue from './panels/FunnelRevenue';
 import Admin from './panels/Admin';
 import Reminders from './panels/Reminders';
 import AllCallsV2 from './panels/AllCallsV2'; // new All Calls page, served at /all-calls
+import Reports from './panels/Reports';       // Reports tab, served at /reports
 import { requestOpenFirm } from './lib/followups';
 import { OC_LABELS, OC_COLORS, TYPE_LBL, STAGE_BG, uid, fmtDate, TODAY } from './lib/utils';
 import { Call, Reminder } from './types';
 
 function Main() {
   const { currentUser, firms, setFirms, calls, setCalls, reminders, admin, showToast, isRep, getActiveFYKpi, scopeCalls, loading } = useAppContext();
-  // /all-calls opens the new All Calls page; every other URL behaves exactly as before.
-  const [panel, setPanel] = useState(() => window.location.pathname.replace(/\/+$/, '') === '/all-calls' ? 'allcalls2' : 'firms');
+  // Panels with their own URL: /all-calls (new All Calls page) and /reports (Reports tab).
+  // Every other URL behaves exactly as before.
+  const PANEL_URLS: Record<string, string> = { allcalls2: '/all-calls', reports: '/reports' };
+  const panelFromUrl = () => {
+    const path = window.location.pathname.replace(/\/+$/, '');
+    return Object.keys(PANEL_URLS).find(k => PANEL_URLS[k] === path) || null;
+  };
+  const [panel, setPanel] = useState(() => panelFromUrl() || 'firms');
   useEffect(() => {
-    const onNewPage = window.location.pathname.replace(/\/+$/, '') === '/all-calls';
-    if (panel === 'allcalls2' && !onNewPage) window.history.pushState(null, '', '/all-calls');
-    else if (panel !== 'allcalls2' && onNewPage) window.history.pushState(null, '', '/');
-  }, [panel]);
+    const url = PANEL_URLS[panel];
+    const path = window.location.pathname.replace(/\/+$/, '');
+    if (url && path !== url) window.history.pushState(null, '', url);
+    else if (!url && panelFromUrl()) window.history.pushState(null, '', '/');
+  }, [panel]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const onPop = () => {
-      const onNewPage = window.location.pathname.replace(/\/+$/, '') === '/all-calls';
-      setPanel(p => onNewPage ? 'allcalls2' : (p === 'allcalls2' ? 'firms' : p));
+      const fromUrl = panelFromUrl();
+      setPanel(p => fromUrl || (PANEL_URLS[p] ? 'firms' : p));
     };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
@@ -267,6 +275,7 @@ function Main() {
         {panel === 'team'      && <TeamKPIs />}
         {panel === 'funnel'    && <FunnelRevenue />}
         {panel === 'reminders' && <Reminders />}
+        {panel === 'reports'   && <Reports />}
         {panel === 'admin'     && <Admin />}
       </div>
 

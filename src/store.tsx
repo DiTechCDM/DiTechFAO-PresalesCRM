@@ -58,6 +58,8 @@ interface AppContextType {
   login: (email: string, password: string) => Promise<{ error?: string }>;
   logout: () => void;
   loading: boolean;
+  /** Re-load firms, calls, reminders and admin data from the server (used after the Reports tab saves). */
+  reloadData: () => Promise<void>;
 }
 
 export const AppContext = createContext<AppContextType | null>(null);
@@ -272,7 +274,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [admin]);
 
   return (
-    <AppContext.Provider value={{ currentUser, setCurrentUser, admin, setAdmin, firms, setFirms, calls, setCalls, reminders, setReminders, showToast, toast, hasPerm, isAdmin, isRep, scopeFirms, scopeCalls, getActiveFYKpi, login, logout, loading }}>
+    <AppContext.Provider value={{ currentUser, setCurrentUser, admin, setAdmin, firms, setFirms, calls, setCalls, reminders, setReminders, showToast, toast, hasPerm, isAdmin, isRep, scopeFirms, scopeCalls, getActiveFYKpi, login, logout, loading, reloadData: loadAllData }}>
       {children}
       <div id="toast" className={`${toast.type} ${toast.visible ? 'show' : ''}`}>{toast.msg}</div>
     </AppContext.Provider>
