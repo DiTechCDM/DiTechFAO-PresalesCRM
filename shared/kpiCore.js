@@ -8,8 +8,11 @@ const MONTHS_LONG = ['January','February','March','April','May','June','July','A
 const BANK = ['2026-01-01','2026-04-03','2026-04-06','2026-05-04','2026-05-25','2026-08-31','2026-12-25','2026-12-28',
   '2027-01-01','2027-03-26','2027-03-29','2027-05-03','2027-05-31','2027-08-30','2027-12-27','2027-12-28',
   '2028-01-03','2028-04-14','2028-04-17','2028-05-01','2028-05-29','2028-08-28','2028-12-25','2028-12-26'];
-// Link to the live page in the CRM. Set CRM_URL on the server (e.g. https://crm.example.com) for emails.
-const PAGE_URL = ((typeof process !== 'undefined' && process.env && process.env.CRM_URL) || (G.location ? G.location.origin : '')) + '/daily-report';
+// Link to the live page in the CRM, for emails. Worked out when an email is built:
+// CRM_URL on the server (e.g. https://crm.example.com), else the base set with setPageBase, else the browser's origin.
+let pageBase = '';
+const setPageBase = b => { pageBase = String(b || '').replace(/\/+$/, ''); };
+const pageUrl = () => ((typeof process !== 'undefined' && process.env && process.env.CRM_URL) || pageBase || (G.location ? G.location.origin : '')).replace(/\/+$/, '') + '/daily-report';
 
 // ---------------------------------------------------------------- dates (all UTC-midnight Date objects)
 const ymd = d => d.toISOString().slice(0, 10);
@@ -396,9 +399,9 @@ ${card('New companies reached each month', e(newNote(m)), img(2))}
 ${card(`${MONTHS_LONG[m.D.getUTCMonth()]}: what is needed, pro rata`, e(`${m.wdDone} of ${m.wdMonth} working days gone, ${m.wdLeft} left.`), tbl([['Measure'], ['Target', 1], ['Done', 1], ['By now', 1], ['To do', 1], ['Each day left']], pr))}
 ${card(`Top 10 follow-ups for ${e(fmtD(nextWork(m.D)))}`, 'Lead-stage firms, ranked. Times are UK.', tbl([['#'], ['Firm'], ['Last contact'], ['What to do']], top))}
 ${card('At meeting stage (active)', 'Suspect and Proposal firms contacted in the last 30 days.', tbl([['Firm'], ['Stage'], ['Last said'], ['Next step']], st))}
-<tr><td style="padding:4px 6px 20px;font-size:12px;color:#62677A;font-family:Arial,Helvetica,sans-serif">Live version with filters: <a href="${PAGE_URL}" style="color:#2B2F86">${PAGE_URL}</a></td></tr>
+<tr><td style="padding:4px 6px 20px;font-size:12px;color:#62677A;font-family:Arial,Helvetica,sans-serif">Live version with filters: <a href="${escX(pageUrl())}" style="color:#2B2F86">${escX(pageUrl())}</a></td></tr>
 </table></td></tr></table></body></html>`;
-  const text = `${reportTitle(m, o.repName)}\n${subtitle(m)}\n\n${o.summary || ''}\n${o.note ? `\nNote from the head of presales:\n${o.note}\n` : ''}\nTop follow-ups:\n` + (o.top || []).slice(0, 10).map((r, i) => `${i + 1}. ${r.name}: ${r.act}`).join('\n') + `\n\nLive version: ${PAGE_URL}`;
+  const text = `${reportTitle(m, o.repName)}\n${subtitle(m)}\n\n${o.summary || ''}\n${o.note ? `\nNote from the head of presales:\n${o.note}\n` : ''}\nTop follow-ups:\n` + (o.top || []).slice(0, 10).map((r, i) => `${i + 1}. ${r.name}: ${r.act}`).join('\n') + `\n\nLive version: ${pageUrl()}`;
   return { html, text };
 }
 // Which edited summary / note applies to an email for this period.
@@ -410,7 +413,7 @@ function noteFor(noteDoc, toYmd) {
   return { edited, note };
 }
 
-G.KPI = { DAY, MN, MONTHS_LONG, BANK, PAGE_URL, PAL_MAIL, ymd, ymOf, pd, add, isWork, addWork, nextWork, prevWork, wdBetween, monthBounds, fyStart, fyMonths, fyLabel,
+G.KPI = { DAY, MN, MONTHS_LONG, BANK, pageUrl, setPageBase, PAL_MAIL, ymd, ymOf, pd, add, isWork, addWork, nextWork, prevWork, wdBetween, monthBounds, fyStart, fyMonths, fyLabel,
   fmtD, fmtShort, fmtLong, fmtRange, ukTime, periodFor, targetResolver, parseWhen, rankFollowups, rankStage, okId, okDate, REPS_SQL, sqls, rowsOf, buildModel, proRows,
   autoSummary, niceTop, wormSVG, barsSVG, callOpts, newOpts, mailCharts, chaseLead, chaseStats, callsNote, newNote, periodTiles, reportTitle, subtitle, subjectFor, emailHTML, noteFor, escX, fmtN, num };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

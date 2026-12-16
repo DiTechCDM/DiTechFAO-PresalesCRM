@@ -94,6 +94,11 @@ export const dailyReport = {
     request<any>(`/daily-report?rep=${encodeURIComponent(p.rep)}&from=${p.from}&to=${p.to}`),
   saveTargets: (rep: string, doc: any) => request<any>(`/daily-report/targets/${encodeURIComponent(rep)}`, { method: 'PUT', body: JSON.stringify(doc) }),
   saveNote:    (rep: string, patch: any) => request<any>(`/daily-report/note/${encodeURIComponent(rep)}`, { method: 'PUT', body: JSON.stringify(patch) }),
+  send:        (body: any) => request<any>('/daily-report/send', { method: 'POST', body: JSON.stringify(body) }),
+  schedules:   (rep: string) => request<{ schedules: any[]; mail: { configured: boolean; from: string | null } }>(`/daily-report/schedules?rep=${encodeURIComponent(rep)}`),
+  addSchedule: (body: any) => request<any>('/daily-report/schedules', { method: 'POST', body: JSON.stringify(body) }),
+  stopSchedule:(id: string) => request<any>(`/daily-report/schedules/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  testSchedule:(id: string) => request<any>(`/daily-report/schedules/${encodeURIComponent(id)}/test`, { method: 'POST', body: JSON.stringify({ origin: window.location.origin }) }),
 };
 
 /* ── Admin ── */

@@ -22,7 +22,7 @@ import auditRoutes from './routes/audit.js';
 import workQueueRoutes from './routes/workQueue.js';
 import followupRoutes from './routes/followups.js'; // new All Calls page (/all-calls)
 import reportRoutes from './routes/reports.js';     // Reports tab (/reports)
-import dailyReportRoutes from './routes/dailyReport.js'; // Daily KPI report (/daily-report)
+import dailyReportRoutes, { startDailyReportScheduler } from './routes/dailyReport.js'; // Daily KPI report (/daily-report)
 
 const app = express();
 app.use(cors());
@@ -81,3 +81,6 @@ app.get('*', (_req, res) => {
 
 const PORT = process.env.PORT || 4000;
 app.listen(PORT, () => console.log(`DiTech FAO API running on http://localhost:${PORT}`));
+
+// Scheduled Daily KPI report emails (checks every minute; needs SMTP_* set; KPI_SCHEDULER=off to stop)
+startDailyReportScheduler();

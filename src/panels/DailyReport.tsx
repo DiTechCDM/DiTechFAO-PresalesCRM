@@ -66,11 +66,13 @@ export default function DailyReport() {
   const [noteMode, setNoteMode] = useState<'once' | 'keep' | null>(null);
   const [saving, setSaving] = useState('');
   const [tgOpen, setTgOpen] = useState(false);
+  const [mailOpen, setMailOpen] = useState(false);
+  const [mail, setMail] = useState<{ configured: boolean; from: string | null }>({ configured: false, from: null });
 
   /* ── reps ── */
   useEffect(() => {
     api.dailyReport.reps().then(r => {
-      setReps(r.reps); setUser(r.user);
+      setReps(r.reps); setUser(r.user); if ((r as any).mail) setMail((r as any).mail);
       const ids = new Set(r.reps.map((x: Row) => x.id));
       const want = localStorage.getItem('kd-rep');
       const pick = (want && ids.has(want) && want) || (r.user.repId && ids.has(r.user.repId) && r.user.repId)
@@ -192,6 +194,8 @@ export default function DailyReport() {
         <label>To<input type="date" value={to} max={today} onChange={e => changeDate('to', e.target.value)} /></label>
         <button className="kd-btn" type="button" onClick={() => setTgOpen(true)} disabled={!rep}>Targets</button>
         <button className="kd-btn" type="button" onClick={() => setTick(t => t + 1)} disabled={loading}>Refresh</button>
+        <span className="kd-sp" />
+        {canEdit && <button className="kd-btn pri" type="button" onClick={() => setMailOpen(true)} disabled={!view}>Email and schedule</button>}
       </div>
     </>
   );
@@ -358,6 +362,8 @@ export default function DailyReport() {
         </section>
       </main>
 
+      {mailOpen && <EmailDialog rep={rep} repName={repName} m={m} from={res!.from} to={res!.to} summary={sumText} auto={view.auto} note={noteText} mail={mail}
+        onClose={() => setMailOpen(false)} onSent={() => setTick(t => t + 1)} />}
       {tgOpen && <TargetsDialog rep={rep} repName={repName} repRow={repRow} to={res!.to} doc={res!.targetsDoc} canEdit={canEdit}
         onClose={() => setTgOpen(false)}
         onSaved={doc => { setRes(r => r && r.rep === rep ? { ...r, targetsDoc: doc } : r); setTgOpen(false); setSumEdit(null); showToast('Targets saved', 'ok'); }} />}
@@ -421,6 +427,135 @@ function TargetsDialog({ rep, repName, repRow, to, doc, canEdit, onClose, onSave
           <button className="kd-btn2" type="button" onClick={onClose}>{canEdit ? 'Cancel' : 'Close'}</button>
           {canEdit && <button className="kd-btn2 pri" type="button" onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save targets'}</button>}
         </div>
+      </div>
+    </div>
+  );
+}
+
+/* ── Email: send now, or schedule ── */
+function svgToPng(svg: string, W: number, H: number): Promise<string | null> {
+  return new Promise(resolve => {
+    try {
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const c = document.createElement('canvas'); c.width = W * 2; c.height = H * 2;
+          const x = c.getContext('2d')!; x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.scale(2, 2); x.drawImage(img, 0, 0, W, H);
+          resolve(c.toDataURL('image/png').split(',')[1]);
+        } catch { resolve(null); }
+      };
+      img.onerror = () => resolve(null);
+      img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+    } catch { resolve(null); }
+  });
+}
+const splitMails = (s: string) => s.split(/[,;\s]+/).map(x => x.trim()).filter(Boolean);
+const DOWS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
+
+function EmailDialog({ rep, repName, m, from, to, summary, auto, note, mail, onClose, onSent }:
+  { rep: string; repName: string; m: any; from: string; to: string; summary: string; auto: string; note: string; mail: { configured: boolean; from: string | null };
+    onClose: () => void; onSent: () => void }) {
+  const saved = (() => { try { return JSON.parse(localStorage.getItem('kd-mail') || '{}')[rep] || {}; } catch { return {}; } })();
+  const [tab, setTab] = useState<'now' | 'sch'>('now');
+  const [mTo, setMTo] = useState<string>(saved.to || '');
+  const [mCc, setMCc] = useState<string>(saved.cc || '');
+  const [subj, setSubj] = useState<string>(K.subjectFor(m.single ? 'daily' : 'range', m, repName));
+  const [msg, setMsg] = useState<{ kind: string; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [freq, setFreq] = useState('daily');
+  const [day, setDay] = useState('1');
+  const [time, setTime] = useState('10:00');
+  const [list, setList] = useState<Row[] | null>(null);
+  const [confirmStop, setConfirmStop] = useState('');
+  useEffect(() => { const h = (e: KeyboardEvent) => e.key === 'Escape' && onClose(); window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h); }, [onClose]);
+  const loadList = useCallback(() => { api.dailyReport.schedules(rep).then(r => setList(r.schedules)).catch(e => setMsg({ kind: 'bad', text: e.message })); }, [rep]);
+  useEffect(() => { if (tab === 'sch' && list === null) loadList(); }, [tab, list, loadList]);
+  const remember = () => { try { const all = JSON.parse(localStorage.getItem('kd-mail') || '{}'); all[rep] = { to: mTo, cc: mCc }; localStorage.setItem('kd-mail', JSON.stringify(all)); } catch { /* ignore */ } };
+
+  const sendNow = async () => {
+    setBusy(true); setMsg({ kind: 'info', text: 'Drawing the charts…' });
+    try {
+      const pngs: (string | null)[] = [];
+      for (const c of K.mailCharts(m)) pngs.push(await svgToPng(c.svg, c.w, c.h));
+      setMsg({ kind: 'info', text: 'Sending…' });
+      const r = await api.dailyReport.send({ rep, from, to, recipients: splitMails(mTo), cc: splitMails(mCc), subject: subj,
+        summary: summary.trim() === auto.trim() ? null : summary, note, pngs, origin: window.location.origin });
+      remember();
+      setMsg({ kind: 'ok', text: `Sent to ${r.recipients.join(', ')} at ${new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}.${r.charts < 3 ? ' Some charts could not be drawn and were left out.' : ''}` });
+      onSent();
+    } catch (e: any) { setMsg({ kind: 'bad', text: e.message || 'Could not send.' }); }
+    finally { setBusy(false); }
+  };
+  const addSchedule = async () => {
+    setBusy(true); setMsg(null);
+    try {
+      const s = await api.dailyReport.addSchedule({ rep, freq, day: freq === 'daily' ? null : +day, time, recipients: splitMails(mTo), cc: splitMails(mCc) });
+      remember(); loadList();
+      setMsg({ kind: 'ok', text: `Scheduled: ${s.text}, to ${s.recipients.join(', ')}. Use "Send a test now" to check it.` });
+    } catch (e: any) { setMsg({ kind: 'bad', text: e.message || 'Could not save.' }); }
+    finally { setBusy(false); }
+  };
+  const test = async (id: string) => {
+    setBusy(true); setMsg({ kind: 'info', text: 'Sending a test…' });
+    try { const r = await api.dailyReport.testSchedule(id); setMsg({ kind: 'ok', text: `Test sent: ${r.subject}.${r.charts < 3 ? ' Charts could not be drawn on the server, so they were left out.' : ''}` }); loadList(); }
+    catch (e: any) { setMsg({ kind: 'bad', text: e.message || 'Could not send.' }); loadList(); }
+    finally { setBusy(false); }
+  };
+  const stop = async (id: string) => {
+    if (confirmStop !== id) { setConfirmStop(id); return; }
+    setBusy(true);
+    try { await api.dailyReport.stopSchedule(id); setConfirmStop(''); setMsg({ kind: 'ok', text: 'Stopped. No more emails will go for that schedule.' }); loadList(); }
+    catch (e: any) { setMsg({ kind: 'bad', text: e.message || 'Could not stop it.' }); }
+    finally { setBusy(false); }
+  };
+  const covers = freq === 'daily' ? 'Each email covers the last working day (on Monday: Friday), with the follow-ups for the day it is sent.'
+    : freq === 'weekly' ? 'Each email covers the last full week, Monday to Sunday.' : 'Each email covers the last full calendar month.';
+  const ord = (n: number) => n + (n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th');
+
+  return (
+    <div className="kd-ov" role="dialog" aria-modal="true" aria-labelledby="kd-h-mail" onMouseDown={e => e.target === e.currentTarget && onClose()}>
+      <div className="kd-dlg" style={{ maxWidth: 620 }}>
+        <h3 id="kd-h-mail">Email this report</h3>
+        <div className="kd-tabs" role="tablist">
+          <button className="kd-tab" role="tab" type="button" aria-selected={tab === 'now'} onClick={() => { setTab('now'); setMsg(null); }}>Send now</button>
+          <button className="kd-tab" role="tab" type="button" aria-selected={tab === 'sch'} onClick={() => { setTab('sch'); setMsg(null); }}>Schedule</button>
+        </div>
+        {!mail.configured && <div className="kd-msg bad">Email is not set up on the server yet. Add SMTP_HOST, SMTP_USER and SMTP_PASS to the server's environment variables, then restart it.</div>}
+        {tab === 'sch' && <div>
+          <div className="kd-small" style={{ marginBottom: 6 }}>Scheduled for {repName}</div>
+          {list === null ? <p className="kd-small">Loading…</p> : !list.length ? <p className="kd-small">Nothing scheduled for this rep yet.</p> : list.map(s =>
+            <div className="kd-sch" key={s.id}>
+              <div><b>{s.text}</b>
+                <div className="kd-small">To {s.recipients.join(', ')}{s.cc?.length ? ` · copy ${s.cc.join(', ')}` : ''}</div>
+                {s.last && <div className="kd-small" style={{ color: s.last.ok ? 'var(--kd-grn)' : 'var(--kd-red)' }}>{s.last.ok ? 'Last sent' : 'Last try failed'}{s.last.test ? ' (test)' : ''} {s.last.at.slice(0, 16)} IST{s.last.ok ? '' : `: ${s.last.error}`}</div>}
+              </div>
+              <div className="kd-row">
+                <button className="kd-chip" type="button" disabled={busy || !mail.configured} onClick={() => test(s.id)}>Send a test now</button>
+                <button className="kd-chip" type="button" disabled={busy} onClick={() => stop(s.id)}>{confirmStop === s.id ? 'Stop: are you sure?' : 'Stop'}</button>
+              </div>
+            </div>)}
+          <h4 style={{ fontSize: 15, margin: '14px 0 0' }}>New schedule for {repName}</h4>
+        </div>}
+        {tab === 'now'
+          ? <p className="kd-small">Sends the report on screen ({m.single ? K.fmtLong(m.D) : K.fmtRange(m.F, m.D)}), with its charts and the summary{note.trim() ? ' and note' : ''} as they are now{mail.from ? `, from ${mail.from}` : ''}.</p>
+          : <><div className="kd-g3">
+              <label className="kd-f">How often<select value={freq} onChange={e => { setFreq(e.target.value); setDay('1'); }}><option value="daily">Daily, Mon to Fri</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option></select></label>
+              <label className="kd-f" style={{ visibility: freq === 'daily' ? 'hidden' : 'visible' }}>Day<select value={day} onChange={e => setDay(e.target.value)}>
+                {freq === 'weekly' ? DOWS.map((x, i) => <option key={x} value={i + 1}>{x}</option>) : [...Array(28)].map((_, i) => <option key={i} value={i + 1}>{ord(i + 1)} of the month</option>)}
+              </select></label>
+              <label className="kd-f">Time, India<input type="time" value={time} onChange={e => setTime(e.target.value)} /></label>
+            </div><p className="kd-small">{covers}</p></>}
+        <label className="kd-f">To<input type="text" inputMode="email" value={mTo} onChange={e => setMTo(e.target.value)} placeholder="name@company.com, other@company.com" /></label>
+        <label className="kd-f">Copy to (optional)<input type="text" inputMode="email" value={mCc} onChange={e => setMCc(e.target.value)} /></label>
+        {tab === 'now' && <label className="kd-f">Subject<input type="text" value={subj} onChange={e => setSubj(e.target.value)} /></label>}
+        {msg && <div className={`kd-msg ${msg.kind}`} role="status">{msg.text}</div>}
+        <div className="kd-acts">
+          <button className="kd-btn2" type="button" onClick={onClose}>Close</button>
+          {tab === 'now'
+            ? <button className="kd-btn2 pri" type="button" disabled={busy || !mail.configured} onClick={sendNow}>{busy ? 'Sending…' : 'Send now'}</button>
+            : <button className="kd-btn2 pri" type="button" disabled={busy} onClick={addSchedule}>Create schedule</button>}
+        </div>
+        {tab === 'sch' && <p className="kd-small">Each run reads the CRM afresh and uses the targets, and the summary or note saved on this page. An edited summary goes out once, in the email for the day it was saved for.</p>}
       </div>
     </div>
   );

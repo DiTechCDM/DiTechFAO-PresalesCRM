@@ -121,3 +121,17 @@
 .kd-tgt tr.all td{background:var(--kd-lav)}
 .kd-msg{font-size:14px;border-radius:10px;padding:10px 12px}
 .kd-msg.bad{background:var(--kd-redbg);color:var(--kd-red)}
+
+/* email dialog */
+.kd-sp{flex:1}
+.kd-btn.pri{background:#fff;color:#2B2F86;border-color:#fff}
+.kd-btn.pri:hover{background:#ECEEFB}
+.kd-tabs{display:flex;gap:6px;border-bottom:1px solid var(--kd-rule)}
+.kd-tab{min-height:40px;padding:0 16px;border:0;background:none;font-weight:700;color:var(--kd-mut);border-bottom:3px solid transparent;cursor:pointer}
+.kd-tab[aria-selected=true]{color:var(--kd-ind);border-bottom-color:var(--kd-ind)}
+.kd-f{display:flex;flex-direction:column;gap:5px;font-size:13px;font-weight:600;color:var(--kd-mut)}
+.kd-f input,.kd-f select{min-height:42px;border-radius:10px;border:1px solid var(--kd-rule);background:var(--kd-bg);padding:0 12px;font-size:15px;color:var(--kd-ink)}
+.kd-g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+@media(max-width:600px){.kd-g3{grid-template-columns:minmax(0,1fr)}}
+.kd-sch{border:1px solid var(--kd-rule);border-radius:12px;padding:12px 14px;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between;margin-bottom:8px}
+.kd-msg.ok{background:var(--kd-grnbg);color:var(--kd-grn)}.kd-msg.info{background:var(--kd-lav);color:var(--kd-ind)}
