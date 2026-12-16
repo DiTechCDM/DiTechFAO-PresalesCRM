@@ -4,7 +4,8 @@
   flex:none;background:var(--kd-bg);color:var(--kd-ink);font-size:14px;line-height:1.5;min-height:100%}
 .kd *{box-sizing:border-box;min-width:0}
 .kd h1,.kd h2,.kd h3,.kd p{margin:0}
-.kd button,.kd input,.kd select,.kd textarea{font:inherit;color:inherit}
+/* :where() keeps this reset at zero specificity, so .kd-btn, .kd-chip etc. set their own colours */
+:where(.kd) :where(button,input,select,textarea){font:inherit;color:inherit}
 .kd-scroll{overflow-x:auto}
 
 /* header and filter bar */
