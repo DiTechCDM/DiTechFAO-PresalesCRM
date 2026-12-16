@@ -12,6 +12,7 @@ import Admin from './panels/Admin';
 import Reminders from './panels/Reminders';
 import AllCallsV2 from './panels/AllCallsV2'; // new All Calls page, served at /all-calls
 import Reports from './panels/Reports';       // Reports tab, served at /reports
+import DailyReport from './panels/DailyReport'; // Daily KPI report, served at /daily-report
 import { requestOpenFirm } from './lib/followups';
 import { OC_LABELS, OC_COLORS, TYPE_LBL, STAGE_BG, uid, fmtDate, TODAY } from './lib/utils';
 import { Call, Reminder } from './types';
@@ -20,7 +21,7 @@ function Main() {
   const { currentUser, firms, setFirms, calls, setCalls, reminders, admin, showToast, isRep, getActiveFYKpi, scopeCalls, loading } = useAppContext();
   // Panels with their own URL: /all-calls (new All Calls page) and /reports (Reports tab).
   // Every other URL behaves exactly as before.
-  const PANEL_URLS: Record<string, string> = { allcalls2: '/all-calls', reports: '/reports' };
+  const PANEL_URLS: Record<string, string> = { allcalls2: '/all-calls', reports: '/reports', dailyreport: '/daily-report' };
   const panelFromUrl = () => {
     const path = window.location.pathname.replace(/\/+$/, '');
     return Object.keys(PANEL_URLS).find(k => PANEL_URLS[k] === path) || null;
@@ -276,6 +277,7 @@ function Main() {
         {panel === 'funnel'    && <FunnelRevenue />}
         {panel === 'reminders' && <Reminders />}
         {panel === 'reports'   && <Reports />}
+        {panel === 'dailyreport' && <DailyReport />}
         {panel === 'admin'     && <Admin />}
       </div>
 

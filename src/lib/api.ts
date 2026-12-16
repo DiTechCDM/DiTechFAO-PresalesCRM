@@ -87,6 +87,15 @@ export const reports = {
     request<any>('/reports/actions', { method: 'POST', body: JSON.stringify(body) }),
 };
 
+/* ── Daily KPI report (/daily-report) ── */
+export const dailyReport = {
+  reps:        () => request<{ reps: any[]; user: { name: string; role: string; viewAll: boolean; canEdit: boolean; repId: string | null }; today: string }>('/daily-report/reps'),
+  get:         (p: { rep: string; from: string; to: string }) =>
+    request<any>(`/daily-report?rep=${encodeURIComponent(p.rep)}&from=${p.from}&to=${p.to}`),
+  saveTargets: (rep: string, doc: any) => request<any>(`/daily-report/targets/${encodeURIComponent(rep)}`, { method: 'PUT', body: JSON.stringify(doc) }),
+  saveNote:    (rep: string, patch: any) => request<any>(`/daily-report/note/${encodeURIComponent(rep)}`, { method: 'PUT', body: JSON.stringify(patch) }),
+};
+
 /* ── Admin ── */
 export const admin = {
   getAll:       ()                                    => request<any>('/admin'),

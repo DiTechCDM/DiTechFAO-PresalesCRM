@@ -22,6 +22,7 @@ import auditRoutes from './routes/audit.js';
 import workQueueRoutes from './routes/workQueue.js';
 import followupRoutes from './routes/followups.js'; // new All Calls page (/all-calls)
 import reportRoutes from './routes/reports.js';     // Reports tab (/reports)
+import dailyReportRoutes from './routes/dailyReport.js'; // Daily KPI report (/daily-report)
 
 const app = express();
 app.use(cors());
@@ -39,6 +40,7 @@ app.use('/api/audit', verifyToken, auditRoutes);
 app.use('/api/work-queue', verifyToken, workQueueRoutes);
 app.use('/api/followups', verifyToken, followupRoutes);
 app.use('/api/reports', verifyToken, reportRoutes);
+app.use('/api/daily-report', verifyToken, dailyReportRoutes);
 
 // Claude connector — protected by the secret in the URL (MCP_SECRET), read-only.
 // Must stay above the app.get('*') catch-all below.
