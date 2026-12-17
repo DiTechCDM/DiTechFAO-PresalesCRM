@@ -25,6 +25,9 @@
        so two server processes never send the same email twice.
    ════════════════════════════════════════════════════════════════ */
 import { Router } from 'express';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import pool, { logAudit, auditCtx, todayIST, nowIST } from '../db.js';
 import '../../shared/kpiCore.js';
 
@@ -210,13 +213,18 @@ async function getTransport() {
   return transport;
 }
 
-/* Charts as PNG on the server, for scheduled emails. Optional: without @resvg/resvg-js they are left out. */
+/* Charts as PNG on the server, for scheduled emails. Optional: without @resvg/resvg-js they are left out.
+   The font ships with the CRM (server/fonts): hosting servers often have no fonts, and text then draws as boxes. */
+const FONT_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'fonts');
+const FONT_FILES = ['DejaVuSans.ttf', 'DejaVuSans-Bold.ttf'].map(f => path.join(FONT_DIR, f)).filter(f => fs.existsSync(f));
 let Resvg;
 async function renderPng(svg, w) {
   if (Resvg === undefined) { try { ({ Resvg } = await import('@resvg/resvg-js')); } catch { Resvg = null; } }
   if (!Resvg) return null;
   try {
-    return Buffer.from(new Resvg(svg, { fitTo: { mode: 'width', value: w * 2 }, background: '#ffffff', font: { loadSystemFonts: true, defaultFontFamily: 'DejaVu Sans' } }).render().asPng());
+    // Every font name in the chart (Arial, Liberation Sans, sans-serif…) falls back to the bundled DejaVu Sans.
+    const font = { fontFiles: FONT_FILES, loadSystemFonts: !FONT_FILES.length, defaultFontFamily: 'DejaVu Sans', sansSerifFamily: 'DejaVu Sans' };
+    return Buffer.from(new Resvg(svg, { fitTo: { mode: 'width', value: w * 2 }, background: '#ffffff', font }).render().asPng());
   } catch (e) { console.error('Daily report chart:', e.message); return null; }
 }
 
